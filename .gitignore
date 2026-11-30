@@ -1,0 +1,25 @@
+# 环境变量与密钥：.env 会存放 API Key，绝不提交；.env.example 模板除外
+.env
+.env.*
+!.env.example
+
+# Python 字节码与工具缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 构建/打包产物
+build/
+dist/
+*.egg-info/
+
+# 虚拟环境
+.venv/
+
+# macOS 系统文件
+.DS_Store
+
+# Python 版本固定文件（个人偏好忽略；若团队协作，建议提交以统一 Python 版本）
+.python-version

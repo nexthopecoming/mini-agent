@@ -1,0 +1,20 @@
+[project]
+name = "mini-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "feelmylife", email = "feelmylife@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.14.0",
+    "dotenv>=0.9.9",
+]
+
+[project.scripts]
+mini-agent = "mini_agent.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
