@@ -1,5 +1,7 @@
 import os
 import subprocess
+from pathlib import Path
+from mini_agent.tools import TOOLS, TOOL_HANDLERS, check_input, check_permission
 
 try:
     import readline
@@ -17,7 +19,7 @@ except ImportError:
     pass
 
 from anthropic import Anthropic
-from anthropic.types import ToolParam
+
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
@@ -29,7 +31,10 @@ client = Anthropic(
     base_url=os.getenv("ANTHROPIC_BASE_URL")
 )
 
+WORKDIR = Path.cwd()
 MODEL = os.environ["MODEL_ID"]
+
+TOOL_SCHEMAS = {tool["name"]: tool["input_schema"] for tool in TOOLS}
 
 ENVIRONMENT_PROMPT = (
     "Windows: the base tool runs through cmd.exe, use cmd.exe syntax, not Unix-style Bash or PowerShell syntax"
@@ -39,38 +44,10 @@ ENVIRONMENT_PROMPT = (
 # 系统Schema
 SYSTEM = (
     f"You are a coding agent at {os.getcwd()}. Environment: {ENVIRONMENT_PROMPT}. "
-    "Use bash to solve tasks. Act don't explain."
+    "Use tools to solve tasks. Do not ask for approval yourself. "
+    "For destructive operations, still request the tool call; "
+    "the harness will approve or deny before execution."
 )
-
-# 注册工具，tools 是一个列表，每个工具是一个字典，包含 name、description、input_schema 等信息，ToolParam 是工具参数的类型定义
-TOOLS: list[ToolParam] = [
-    {
-        "name": "bash",
-        "description": "Run a shell command.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "command": {"type": "string"} # 输入参数和类型
-            },
-            "required": ["command"] #必须要输入的参数
-        },
-    }
-]
-
-# 执行 bash 工具
-def run_bash(command: str) -> str:
-    dangerous = ["rm -rf /", "sudo", "shutdown", "reboot", "> /dev/"]
-    if any(d in command for d in dangerous):
-        return "Error: Dangerous command blocked"
-
-    try:
-        r = subprocess.run(command, shell=True, cwd=os.getcwd(), capture_output=True, text=True, errors="replace", timeout=120)
-        out = (r.stdout + r.stderr).strip()
-        return out[:50000] if out else "(no output)"
-    except subprocess.TimeoutExpired: # 超时时间
-        return "Error: Timeout (120s)"
-    except (FileNotFoundError, OSError) as e: # 兜底错误
-        return f"Error: {e}"
     
 # agent loop，循环调用模型，直到没有工具调用为止
 # anthropic 要求是assistant 和 user 交替出现，不能连续两次 assistant，所以每次工具调用后要把结果作为 user 消息回传给模型
@@ -91,23 +68,46 @@ def agent_loop(messages: list):
 
         results = []
         for block in tool_calls:
-            # 模型返回的 input 不保证合法：用 .get() 取值并做类型校验，
-            # 异常时把错误作为 tool_result 回传给模型自我修正，而不是让进程崩溃
-            command = block.input.get("command")
-            if not isinstance(command, str) or not command.strip():
-                print(f"\033[33m<invalid tool input: {block.input!r}>\033[0m")
+            handler = TOOL_HANDLERS.get(block.name)
+            if handler is None:
                 results.append(
                     {
                         "type": "tool_result",
                         "tool_use_id": block.id,
-                        "content": "Error: expected a non-empty string parameter 'command'",
+                        "content": f"Error: unknown tool '{block.name}'",
                         "is_error": True,
                     }
                 )
                 continue
 
-            print(f"\033[33m$ {command}\033[0m")
-            output = run_bash(command)
+            # 模型返回的 input 不保证合法：按工具各自的 schema 校验，
+            # 异常时把错误作为 tool_result 回传给模型自我修正，而不是让进程崩溃
+            error = check_input(TOOL_SCHEMAS[block.name], block.input)
+            if error:
+                print(f"\033[33m<invalid tool input for {block.name}: {block.input!r}>\033[0m")
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": f"Error: {error}",
+                        "is_error": True,
+                    }
+                )
+                continue
+
+            # 检查工具权限
+            if not check_permission(block):
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": f"Error: permission denied for {block.name}",
+                        "is_error": True,
+                    }
+                )
+                continue
+
+            output = handler(**block.input)
             print(output[:200])
             results.append(
                 {
