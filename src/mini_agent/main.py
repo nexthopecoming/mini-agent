@@ -1,4 +1,5 @@
 from mini_agent.loop import agent_loop
+from mini_agent.hooks import trigger_hooks
 
 # readline 存在时用彩色提示符：\001...\002 包裹 ANSI 转义序列，
 # 告知 readline 这些字节不占显示宽度，避免长输入换行时光标错位；
@@ -27,6 +28,7 @@ def main():
         if query.strip().lower() in ("q", "exit"):
             break
 
+        trigger_hooks("UserPromptSubmit", query)
         history.append({"role": "user", "content": query})
         agent_loop(history)
 

@@ -1,7 +1,8 @@
 import os
-import subprocess
 from pathlib import Path
-from mini_agent.tools import TOOLS, TOOL_HANDLERS, check_input, check_permission
+from mini_agent.hooks import trigger_hooks
+from mini_agent.tools import TOOLS, TOOL_HANDLERS
+from mini_agent.hooks import trigger_hooks
 
 try:
     import readline
@@ -34,8 +35,6 @@ client = Anthropic(
 WORKDIR = Path.cwd()
 MODEL = os.environ["MODEL_ID"]
 
-TOOL_SCHEMAS = {tool["name"]: tool["input_schema"] for tool in TOOLS}
-
 ENVIRONMENT_PROMPT = (
     "Windows: the base tool runs through cmd.exe, use cmd.exe syntax, not Unix-style Bash or PowerShell syntax"
     if os.name == "nt" else "Unix-like: the bash tool runs the system shell"
@@ -64,51 +63,40 @@ def agent_loop(messages: list):
         ]
 
         if not tool_calls:
+            force = trigger_hooks("Stop", messages)
+            if force:
+                messages.append({"role": "user", "content": force})
+                continue
             return
 
         results = []
         for block in tool_calls:
+            blocked = trigger_hooks("PreToolUse", block)
+            if blocked:
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": f"Error: {blocked}",
+                        "is_error": True,
+                    }
+                )
+                continue
+
             handler = TOOL_HANDLERS.get(block.name)
             if handler is None:
                 results.append(
                     {
                         "type": "tool_result",
                         "tool_use_id": block.id,
-                        "content": f"Error: unknown tool '{block.name}'",
-                        "is_error": True,
-                    }
-                )
-                continue
-
-            # 模型返回的 input 不保证合法：按工具各自的 schema 校验，
-            # 异常时把错误作为 tool_result 回传给模型自我修正，而不是让进程崩溃
-            error = check_input(TOOL_SCHEMAS[block.name], block.input)
-            if error:
-                print(f"\033[33m<invalid tool input for {block.name}: {block.input!r}>\033[0m")
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": f"Error: {error}",
-                        "is_error": True,
-                    }
-                )
-                continue
-
-            # 检查工具权限
-            if not check_permission(block):
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": f"Error: permission denied for {block.name}",
+                        "content": f"Error: Unknown tool '{block.name}'",
                         "is_error": True,
                     }
                 )
                 continue
 
             output = handler(**block.input)
-            print(output[:200])
+            trigger_hooks("PostToolUse", block, output)
             results.append(
                 {
                     "type": "tool_result",
