@@ -8,12 +8,13 @@
 |---|---|---|---|
 | 第零章 | [00-uv-setup-and-usage.md](./00-uv-setup-and-usage.md) | uv 安装、项目初始化、`uv run` 工作流 | ✅ 已完成 |
 | 第一章 | [01-design-and-core-implementation.md](./01-design-and-core-implementation.md) | 整体架构与核心实现（消息协议、agent 循环、工具执行） | ✅ 已完成 |
-| 第二章 | 02-robustness.md（计划） | 异常保护、轮次上限、优雅中断、配置延迟初始化 | 📝 计划中 |
-| 第三章 | 03-output-and-context.md（计划） | 退出码与截断标记、shell 状态保持、历史上下文管理 | 📝 计划中 |
-| 第四章 | 04-safety.md（计划） | 命令执行确认机制、安全边界设计 | 📝 计划中 |
-| 第 05–18 章 | [ROADMAP.md](./ROADMAP.md) 第二部分 | 权限钩子、计划模式、上下文压缩、记忆、技能、子代理/团队、工作流、任务调度、MCP、外壳、目标循环（14 个进阶设计章节） | 📝 规划中 |
+| 第二章 | [02-safety.md](./02-safety.md) | 执行前校验、命令确认与安全边界设计 | ✅ 已完成 |
+| 第三章 | [03-permission-hooks.md](./03-permission-hooks.md) | 生命周期钩子、权限钩子链 | ✅ 已完成 |
+| 第四章 | 04-robustness.md（计划） | 异常保护、轮次上限、优雅中断、配置延迟初始化 | 📝 计划中 |
+| 第五章 | 05-output-and-context.md（计划） | 退出码与截断标记、shell 状态保持、历史上下文管理 | 📝 计划中 |
+| 第 06–18 章 | [ROADMAP.md](./ROADMAP.md) 第二部分 | 计划模式、上下文压缩、记忆、技能、子代理/团队、工作流、任务调度、MCP、外壳、目标循环（13 个进阶设计章节） | 📝 规划中 |
 
-> 后续任务拆解、第二部分（第 05–18 章）的目标 / 前置依赖 / 设计要点 / 最小交付和进度跟踪见 [ROADMAP.md](./ROADMAP.md)。
+> 后续任务拆解、第二部分（第 06–18 章）的目标 / 前置依赖 / 设计要点 / 最小交付和进度跟踪见 [ROADMAP.md](./ROADMAP.md)。
 
 ## 阅读顺序建议
 
@@ -31,5 +32,7 @@
 |---|---|
 | `pyproject.toml` / `uv.lock` | 第零章 |
 | `src/mini_agent/main.py`（REPL、提示符） | 第一章 1.3、1.10 节 |
-| `src/mini_agent/loop.py`（agent 核心） | 第一章 1.4–1.9 节 |
+| `src/mini_agent/loop.py`（agent 核心） | 第一章 1.4–1.9 节，第三章 |
+| `src/mini_agent/tools.py`（工具、参数校验、权限规则） | 第二章、第三章 |
+| `src/mini_agent/hooks.py`（生命周期钩子） | 第三章 |
 | `.env` / `.env.example` / `.gitignore` | 第零章 0.8、0.10 节，第一章 1.4 节 |
