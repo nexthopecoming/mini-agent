@@ -8,6 +8,21 @@ from anthropic.types import ToolParam
 
 WORKDIR = Path.cwd()
 
+DENY_LIST = ["rm -rf /", "sudo", "shutdown", "reboot", "mkfs", "dd if=", "> /dev/sda"]
+DESTRUCTIVE_COMMAND_WORD = re.compile(
+    r"(?i)(?:^|[;&|()\n])\s*(?:rm|del)(?=\s|$|[;&|()])"
+)
+DESTRUCTIVE = ["rm ", "> /etc/", "chmod 777"]
+
+def contains_destructive_command(command: str) -> bool:
+    return bool(DESTRUCTIVE_COMMAND_WORD.search(command))
+
+def ask_user(tool_name: str, args: dict, reason: str) -> str:
+    print(f"\n\033[33m[permission] {reason}\033[0m")
+    print(f"   Tool: {tool_name}({args})")
+    choice = input("   Allow? [y/N] ").strip().lower()
+    return "allow" if choice in ("y", "yes") else "deny"
+
 # 校验工具参数是否合法
 def check_input(schema: dict, data: object) -> str | None:
     """按工具的 input_schema 校验参数，合法返回 None，否则返回错误信息。"""
@@ -39,6 +54,22 @@ TOOLS: list[ToolParam] = [
      "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}}, "required": ["path", "old_text", "new_text"]}},
     {"name": "glob", "description": "Find files matching a glob pattern; ** matches recursively.",
      "input_schema": {"type": "object", "properties": {"pattern": {"type": "string"}}, "required": ["pattern"]}},
+]
+
+TOOL_SCHEMAS = {tool["name"]: tool["input_schema"] for tool in TOOLS}
+
+PERMISSION_RULES = [
+    {
+        "tools": ["read_file", "write_file", "edit_file"],
+        "check": lambda args: not(WORKDIR / args.get("path", "")).resolve().is_relative_to(WORKDIR),
+        "message": "Writing outside workspace"
+    },
+    {
+        "tools": ["bash"],
+        "check": lambda args: contains_destructive_command(args.get("command", "")) or
+        any(kw in args.get("command", "") for kw in DESTRUCTIVE),
+        "message":"Potentially destructive command"
+    }
 ]
 
 
@@ -107,68 +138,9 @@ def run_glob(pattern: str) -> str:
     except Exception as e:
         return f"Error: {e}"
 
-
 # 必须在所有处理函数定义之后再构建映射，模块顶层字典是立即求值的
 TOOL_HANDLERS = {
     "bash": run_bash, "read_file": run_read, "write_file": run_write,
     "edit_file": run_edit, "glob": run_glob,
 }
 
-DENY_LIST = ["rm -rf /", "sudo", "shutdown", "reboot", "mkfs", "dd if=", "> /dev/sda"]
-
-def check_deny_list(command: str) -> str | None:
-    for pattern in DENY_LIST:
-        if pattern in command:
-            return f"Blocked: '{pattern}' is on the deny list"
-    return None
-
-DESTRUCTIVE_COMMAND_WORD = re.compile(
-    r"(?i)(?:^|[;&|()\n])\s*(?:rm|del)(?=\s|$|[;&|()])"
-)
-
-def contains_destructive_command(command: str) -> bool:
-    return bool(DESTRUCTIVE_COMMAND_WORD.search(command))
-
-PERMISSION_RULES = [
-    {
-        "tools": ["read_file", "write_file", "edit_file"],
-        "check": lambda args: not(WORKDIR / args.get("path", "")).resolve().is_relative_to(WORKDIR),
-        "message": "Writing outside workspace"
-    },
-    {
-        "tools": ["bash"],
-        "check": lambda args: contains_destructive_command(args.get("command", "")) or 
-        any(kw in args.get("command", "") for kw in ["rm ", "> /etc/", "chmod 777"]),
-        "message":"Potentially destructive command"
-    }
-]
-
-def check_rules(tool_name: str, args: dict) -> str | None:
-    for rule in PERMISSION_RULES:
-        if tool_name in rule["tools"] and rule["check"](args):
-            return rule["message"]
-    return None
-
-def ask_user(tool_name: str, args: dict, reason: str) -> str:
-    print(f"\n\033[33m[permission] {reason}\033[0m")
-    print(f"   Tool: {tool_name}({args})")
-    choice = input("   Allow? [y/N] ").strip().lower()
-    return "allow" if choice in ("y", "yes") else "deny"
-
-# 检查工具权限
-# 1 如果是bash调用，检查是否在危险命令中，是的话直接拒绝
-# 2 根据工具检查规则，如果有匹配规则，提示用户确认
-# 3 如果用户确认，返回True，否则返回False
-def check_permission(block) -> bool:
-    if block.name == "bash":
-        reason = check_deny_list(block.input.get("command", ""))
-        if reason:
-            print(f"\n\033[31m[blocked]] {reason}\033[0m")
-            return False
-
-    reason = check_rules(block.name, block.input)
-    if reason:
-        decision = ask_user(block.name, block.input, reason)
-        if decision == "deny":
-            return False
-    return True

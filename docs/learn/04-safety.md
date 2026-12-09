@@ -2,8 +2,15 @@
 
 本章对应第一章 1.11 节的局限⑤：**黑名单只是尽力拦截，不是安全边界**。目标是在工具真正执行前加一道守卫——先把参数校验泛化到所有工具，再对危险命令硬拒绝，最后对需要人判断的操作做执行前确认。
 
-> **对应代码版本**：本章描述的是当前工作区的实现（尚未提交），基线为 `e70cf36`（第一章）。新增/改动集中在 `src/mini_agent/tools.py`（权限模块）与 `src/mini_agent/loop.py`（接入点）。
-> 提交后应在此回填 commit hash，并沿用第一章的 `git checkout <hash>` 对照方式。
+> **对应代码版本**：本章描述的实现对应提交 `26a9689`
+> （完整 hash：`26a9689b32908c237d06d0082c94e2c32df8abcf`，分支 `feat/tool-permission-guard`，提交时间 2026-12-09 00:56），改动集中在 `src/mini_agent/tools.py`（校验与权限模块）与 `src/mini_agent/loop.py`（接入点）。
+>
+> 想切到这个版本对照阅读：
+>
+> ```bash
+> git checkout 26a9689      # 进入 detached HEAD（分离头指针）状态，只读查看即可
+> git checkout feat/tool-permission-guard   # 看完后切回分支
+> ```
 
 ## 4.1 为什么要做执行前检查
 
